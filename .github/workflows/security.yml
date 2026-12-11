@@ -1,3 +1,4 @@
+# Managed centrally — edit the shared config, not this copy.
 name: security
 
 on:
@@ -11,6 +12,7 @@ on:
 permissions:
   pull-requests: read # gitleaks reads PR commits
   contents: read
+  security-events: write # upload the trivy SARIF to code scanning
 
 concurrency:
   group: security-${{ github.ref }}
@@ -37,36 +39,35 @@ jobs:
             --recursive
             ./
 
-      # setup-trivy's install script downloads from get.trivy.dev, which no longer
-      # resolves; the GitHub release is the same binary, checked against its sum.
-      - name: install trivy
-        env:
-          TRIVY_VERSION: 0.70.0
-          TRIVY_SHA256: 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
-        run: |
-          tgz="$RUNNER_TEMP/trivy.tar.gz"
-          curl -fsSL -o "$tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          echo "${TRIVY_SHA256}  $tgz" | sha256sum -c -
-          tar -xzf "$tgz" -C "$RUNNER_TEMP" trivy
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-
       - name: trivy filesystem
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
-          skip-setup-trivy: true
           scan-type: fs
           scan-ref: .
+          scanners: vuln,misconfig,secret
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # Fails the job rather than uploading SARIF: the Security tab needs
-          # GitHub Advanced Security, which the private repos in the fleet
-          # don't have.
+          format: sarif
+          output: trivy.sarif
+          # Required with `format: sarif` — the action otherwise ignores
+          # `severity` ("Building SARIF report with all severities") and the
+          # LOW/MEDIUM findings then trip exit-code below.
+          limit-severities-for-sarif: true
+          # Still fails the job — the SARIF upload below is additional, not a
+          # replacement, so a finding is both red here and listed in the tab.
           exit-code: "1"
 
-      # License compliance. .fossa.yml has been sitting in every repo unused —
-      # this is the step that actually runs it. The secret check lives in the
-      # script rather than in `if:` so a repo with no FOSSA project skips the
-      # scan and still goes green.
+      # `always()` so findings still publish on the run they failed. Private
+      # repos skip it: code scanning needs Advanced Security and 403s there.
+      - name: upload trivy SARIF
+        if: always() && !github.event.repository.private
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+
+      # License compliance, opt-in: a FOSSA project is per-repo, so `.fossa.yml`
+      # is not shipped — add one and this step picks it up. The secret check is
+      # in the script, not `if:`, so a repo without the project still goes green.
       - name: fossa license scan
         if: hashFiles('.fossa.yml') != ''
         env:
@@ -77,10 +78,7 @@ jobs:
             echo "::notice::FOSSA_API_KEY not configured — skipping license scan."
             exit 0
           fi
-          # Pinned to a commit so the script is a fixed, reviewable artifact.
-          # Downloaded first so a truncated fetch fails here instead of half-running.
-          curl -fsSL -o "$RUNNER_TEMP/fossa-install.sh" https://raw.githubusercontent.com/fossas/fossa-cli/10e2abc671d51ed671486da984d0fe601fa434d3/install-latest.sh
-          bash "$RUNNER_TEMP/fossa-install.sh"
+          curl -fsSL https://raw.githubusercontent.com/fossas/fossa-cli/master/install-latest.sh | bash
           fossa analyze
           # Fails the job on a policy violation: copyleft in a permissive repo,
           # or a dependency with no resolvable license.
