@@ -7,7 +7,7 @@
 | latest   | ✅        |
 | < latest | ❌        |
 
-Only the latest release of `fabiocicerchia-sci-disclose` receives security fixes.
+Only the latest release of `sci-disclose` receives security fixes.
 
 ## Reporting a vulnerability
 
