@@ -45,7 +45,9 @@ jobs:
 
   action:
     # PRs from Dependabot and from forks get a read-only token, so the ledger push cannot work there.
-    if: github.event_name != 'pull_request' || (github.actor != 'dependabot[bot]' && !github.event.pull_request.head.repo.fork)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.actor != 'dependabot[bot]' && !github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-latest
     permissions:
       contents: write  # a throwaway ledger branch, deleted at the end
@@ -83,7 +85,9 @@ jobs:
       - name: Check the gates
         env:
           WINDOW: ${{ steps.over-window.outcome }}/${{ steps.over-window.outputs.within-window-budget }}
-          BUDGET: ${{ steps.over-budget.outcome }}/${{ steps.over-budget.outputs.within-budget }}/${{ steps.over-budget.outputs.sci }}
+          BUDGET: >-
+            ${{ steps.over-budget.outcome }}/${{ steps.over-budget.outputs.within-budget
+            }}/${{ steps.over-budget.outputs.sci }}
         run: |
           set -x
           [ "$WINDOW" = failure/false ]
