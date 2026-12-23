@@ -82,7 +82,6 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
 
-
   artifacts:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -141,7 +140,6 @@ jobs:
                -o -name 'checksums.txt*' -o -name '*.sbom.json' \) \
             -print0 | xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY"
 
-
   # Publishing the draft creates the git tag that phase 2 anchors on. Last of
   # the asset jobs: if one fails the release stays a draft — a missing asset is
   # recoverable, a published release without it is not. A no-op when the
@@ -193,7 +191,6 @@ jobs:
           # Tag HEAD: a depth-1 checkout never fetched "$TAG".
           git tag -f "$MAJOR"
           git push -f origin "refs/tags/$MAJOR"
-
 
   # Phase 2 — open/update the next release PR, now that the tag exists.
   #
